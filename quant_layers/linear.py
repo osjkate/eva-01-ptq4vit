@@ -1,7 +1,20 @@
 from quant_layers.matmul import PTQSLBatchingQuantMatMul
+import os
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
+
+
+def _mem_budget_bytes():
+    """Dynamic replacement for the hardcoded '3GB always free' assumption
+    below: measure actual free GPU memory (after releasing whatever the
+    caching allocator is holding but not using) and take a configurable
+    fraction of it. Override with PTQ4VIT_MEM_RATIO env var (default 0.35).
+    The hardcoded constant caused OOMs on some layers of a 40-layer/
+    3137-token ViT while being needlessly conservative on others."""
+    torch.cuda.empty_cache()
+    free_bytes, _ = torch.cuda.mem_get_info()
+    return free_bytes * float(os.environ.get('PTQ4VIT_MEM_RATIO', '0.35'))
 
 class MinMaxQuantLinear(nn.Linear):
     def __init__(self,
@@ -370,7 +383,7 @@ class PTQSLBatchingQuantLinear(PTQSLQuantLinear):
         self.calib_batch_size = int(self.raw_input.shape[0])
         while True:
             numel = (2*(self.raw_input.numel()+self.raw_out.numel())/self.calib_size*self.calib_batch_size) # number of parameters on GPU
-            self.parallel_eq_n = int((3*1024*1024*1024/4)//numel)
+            self.parallel_eq_n = int((_mem_budget_bytes()/4)//numel)
             if self.parallel_eq_n <= 1:
                 self.calib_need_batching = True
                 self.calib_batch_size //= 2

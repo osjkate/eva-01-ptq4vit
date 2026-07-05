@@ -1,6 +1,6 @@
 from numpy import not_equal
 from torch import tensor
-from quant_layers.linear import MinMaxQuantLinear
+from quant_layers.linear import MinMaxQuantLinear, _mem_budget_bytes
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -302,7 +302,7 @@ class BatchingEasyQuantConv2d(PTQSLQuantConv2d):
         self.calib_batch_size = int(self.raw_input.shape[0])
         while True:
             numel = (2*(self.raw_input.numel()+self.raw_out.numel())/self.calib_size*self.calib_batch_size) # number of parameters on GPU
-            self.parallel_eq_n = int((15*1024*1024*1024/4)//numel)
+            self.parallel_eq_n = int((_mem_budget_bytes()/4)//numel)
             if self.parallel_eq_n <= 1:
                 self.calib_need_batching = True
                 self.calib_batch_size //= 2
@@ -472,7 +472,7 @@ class ChannelwiseBatchingQuantConv2d(PTQSLQuantConv2d):
         self.calib_batch_size = int(self.raw_input.shape[0])
         while True:
             numel = (2*(self.raw_input.numel()+self.raw_out.numel())/self.calib_size*self.calib_batch_size) # number of parameters on GPU
-            self.parallel_eq_n = int((15*1024*1024*1024/4)//numel)
+            self.parallel_eq_n = int((_mem_budget_bytes()/4)//numel)
             if self.parallel_eq_n <= 1:
                 self.calib_need_batching = True
                 self.calib_batch_size //= 2

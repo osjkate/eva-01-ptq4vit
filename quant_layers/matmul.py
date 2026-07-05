@@ -1,9 +1,19 @@
+import os
 import numpy as np
 import torch
 from torch import nn
-from torch import Tensor 
+from torch import Tensor
 from torch.nn import functional as F
-from itertools import product     
+from itertools import product
+
+
+def _mem_budget_bytes():
+    """See quant_layers/linear.py:_mem_budget_bytes for the rationale --
+    duplicated (not imported) here to avoid a circular import, since
+    linear.py already imports from this module."""
+    torch.cuda.empty_cache()
+    free_bytes, _ = torch.cuda.mem_get_info()
+    return free_bytes * float(os.environ.get('PTQ4VIT_MEM_RATIO', '0.35'))     
 
 class MinMaxQuantMatMul(nn.Module):
     """Matrix Multiplication base class"""
@@ -401,7 +411,7 @@ class PTQSLBatchingQuantMatMul(PTQSLQuantMatMul):
         self.calib_batch_size = int(self.raw_input[0].shape[0])
         while True:
             numel = ((self.raw_input[0].numel()+self.raw_input[1].numel()+2*self.raw_out.numel())/self.calib_size*self.calib_batch_size) # number of parameters on GPU
-            self.parallel_eq_n = int((3*1024*1024*1024/4)//numel)
+            self.parallel_eq_n = int((_mem_budget_bytes()/4)//numel)
             if self.parallel_eq_n <= 1:
                 self.calib_need_batching = True
                 self.calib_batch_size //= 2
